@@ -11,7 +11,7 @@ function errorResponse(error: unknown) {
 
 export async function GET() {
   try {
-    return Response.json(listSessions());
+    return Response.json(await listSessions());
   } catch (error) {
     return errorResponse(error);
   }
@@ -20,7 +20,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { pointValue?: unknown; players?: unknown };
-    const session = createSession({
+    const session = await createSession({
       pointValue: body.pointValue,
       players: body.players,
     });

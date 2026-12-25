@@ -9,7 +9,7 @@ export async function PATCH(
   try {
     const { id, gameId } = await params;
     const body = (await request.json()) as GameInput;
-    const session = updateGame(id, gameId, body);
+    const session = await updateGame(id, gameId, body);
     return Response.json(session);
   } catch (error) {
     if (error instanceof AppError) {
@@ -26,7 +26,7 @@ export async function DELETE(
 ) {
   try {
     const { id, gameId } = await params;
-    const session = deleteGame(id, gameId);
+    const session = await deleteGame(id, gameId);
     return Response.json(session);
   } catch (error) {
     if (error instanceof AppError) {

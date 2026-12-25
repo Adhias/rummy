@@ -40,6 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# session database
-/data/*.sqlite
-/data/*.sqlite-*
+# Google service account keys
+/credentials.json
+/*service-account*.json
+
