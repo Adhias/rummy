@@ -17,9 +17,9 @@ This tracks Points Rummy only. It does not deal cards, and it does not score Poo
 
 Scores live in one Google spreadsheet. The server reads and writes it as a service account. Do this once:
 
-1. Create a Google spreadsheet. A blank file is enough. The app creates the `Sessions`, `Players`, `Games`, and `Scores` tabs.
-2. In Google Cloud, create or pick a project and enable the **Google Sheets API**.
-3. Create a service account and download its JSON key. Keep that file off the repo.
+1. Use the existing Google spreadsheet. A blank file is enough. The app creates the `Sessions`, `Players`, `Games`, and `Scores` tabs.
+2. Enable the **Google Sheets API** on the existing Google Cloud project.
+3. Use the existing service account JSON key. Keep that file off the repo.
 4. Share the spreadsheet with the service account email as **Editor**. Uncheck notify.
 5. Copy the spreadsheet ID from the URL: `https://docs.google.com/spreadsheets/d/<ID>/edit`.
 

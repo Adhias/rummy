@@ -64,6 +64,7 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (error) {
+      if (error instanceof AppError) throw error;
       const status = statusOf(error);
       const retryable = status === 429 || status === 500 || status === 503;
       if (!retryable || attempt === 5) mapSheetsError(error);
@@ -76,6 +77,24 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
 
 function columnLetter(count: number): string {
   return String.fromCharCode(64 + count);
+}
+
+function padTables(tables: SheetTables, previous: Record<SheetTab, number>): SheetTables {
+  const padded = {
+    Sessions: [],
+    Players: [],
+    Games: [],
+    Scores: [],
+  } as SheetTables;
+  for (const tab of SHEET_TABS) {
+    const rows = tables[tab].map((row) => [...row]);
+    const width = SHEET_HEADERS[tab].length;
+    while (rows.length < previous[tab]) {
+      rows.push(Array.from({ length: width }, () => ""));
+    }
+    padded[tab] = rows;
+  }
+  return padded;
 }
 
 function tablesFromRanges(
@@ -125,7 +144,9 @@ class GoogleSheetsClient implements SheetsClient {
 
   async writeBook(book: ScoreBook): Promise<void> {
     await this.ensureSchema();
+    await this.refreshRowCounts();
     const tables = scoreBookTables(book);
+    const padded = padTables(tables, this.lastRowCounts);
     await withRetry(() =>
       this.api.spreadsheets.values.batchUpdate({
         spreadsheetId: this.spreadsheetId,
@@ -134,7 +155,7 @@ class GoogleSheetsClient implements SheetsClient {
           data: SHEET_TABS.map((tab) => ({
             range: `${tab}!A1`,
             majorDimension: "ROWS",
-            values: tables[tab],
+            values: padded[tab],
           })),
         },
       }),
@@ -146,7 +167,7 @@ class GoogleSheetsClient implements SheetsClient {
       this.lastRowCounts[tab] = nextCount;
       if (previous <= nextCount) return [];
       const lastColumn = columnLetter(SHEET_HEADERS[tab].length);
-      return [`${tab}!A${nextCount + 1}:${lastColumn}${previous}`];
+      return [`${tab}!A${nextCount + 1}:${lastColumn}`];
     });
 
     if (clearRanges.length > 0) {
@@ -156,6 +177,20 @@ class GoogleSheetsClient implements SheetsClient {
           requestBody: { ranges: clearRanges },
         }),
       );
+    }
+  }
+
+  private async refreshRowCounts(): Promise<void> {
+    const response = await withRetry(() =>
+      this.api.spreadsheets.values.batchGet({
+        spreadsheetId: this.spreadsheetId,
+        ranges: [...SHEET_TABS],
+        valueRenderOption: "UNFORMATTED_VALUE",
+      }),
+    );
+    const tables = tablesFromRanges(response.data.valueRanges);
+    for (const tab of SHEET_TABS) {
+      this.lastRowCounts[tab] = Math.max(tables[tab].length, 1);
     }
   }
 
@@ -238,10 +273,17 @@ function createGoogleClient(): SheetsClient {
     scopes: SCOPES,
   });
 
-  return new GoogleSheetsClient(
+  return createSheetsClientFromApi(
     config.spreadsheetId,
     google.sheets({ version: "v4", auth }),
   );
+}
+
+export function createSheetsClientFromApi(
+  spreadsheetId: string,
+  api: sheets_v4.Sheets,
+): SheetsClient {
+  return new GoogleSheetsClient(spreadsheetId, api);
 }
 
 export function getSheetsClient(): SheetsClient {

@@ -71,6 +71,14 @@ function cellNumber(value: unknown, label: string): number {
   return parsed;
 }
 
+function cellInteger(value: unknown, label: string): number {
+  const parsed = cellNumber(value, label);
+  if (!Number.isInteger(parsed)) {
+    throw new AppError(`The ${label} sheet has a value that is not a whole number`, 500);
+  }
+  return parsed;
+}
+
 function isEmptyRow(row: unknown[] | undefined): boolean {
   if (!row || row.length === 0) return true;
   return row.every((cell) => cellText(cell) === "");
@@ -105,13 +113,13 @@ export function parseScoreBook(tables: SheetTables): ScoreBook {
     id: cellText(row[0]),
     sessionId: cellText(row[1]),
     name: cellText(row[2]),
-    position: cellNumber(row[3], "Players"),
+    position: cellInteger(row[3], "Players"),
   }));
   const games = dataRows("Games", tables.Games).map((row) => ({
     id: cellText(row[0]),
     sessionId: cellText(row[1]),
     winnerPlayerId: cellText(row[2]),
-    position: cellNumber(row[3], "Games"),
+    position: cellInteger(row[3], "Games"),
     createdAt: cellText(row[4]),
   }));
   const scores = dataRows("Scores", tables.Scores).map((row) => ({
@@ -120,21 +128,108 @@ export function parseScoreBook(tables: SheetTables): ScoreBook {
     points: cellNumber(row[2], "Scores"),
   }));
 
-  for (const session of sessions) {
+  const book = { sessions, players, games, scores };
+  validateScoreBook(book);
+  return book;
+}
+
+function validateScoreBook(book: ScoreBook): void {
+  const sessionIds = new Set<string>();
+  for (const session of book.sessions) {
     if (!session.id) throw new AppError("The Sessions tab has a row with no id", 500);
+    if (sessionIds.has(session.id)) {
+      throw new AppError("The Sessions tab has a duplicate id", 500);
+    }
+    if (!(session.pointValue > 0)) {
+      throw new AppError("The Sessions tab has a dollar value that is not greater than zero", 500);
+    }
+    sessionIds.add(session.id);
   }
-  for (const player of players) {
+
+  const playersById = new Map<string, PlayerRecord>();
+  const playersBySession = new Map<string, PlayerRecord[]>();
+  for (const player of book.players) {
     if (!player.id || !player.sessionId) {
       throw new AppError("The Players tab has a row with no id", 500);
     }
+    if (!player.name) {
+      throw new AppError("The Players tab has a row with no name", 500);
+    }
+    if (!sessionIds.has(player.sessionId)) {
+      throw new AppError("The Players tab has a row for an unknown session", 500);
+    }
+    if (playersById.has(player.id)) {
+      throw new AppError("The Players tab has a duplicate id", 500);
+    }
+    playersById.set(player.id, player);
+    const sessionPlayers = playersBySession.get(player.sessionId) ?? [];
+    if (sessionPlayers.some((row) => row.position === player.position)) {
+      throw new AppError("The Players tab has a duplicate position", 500);
+    }
+    sessionPlayers.push(player);
+    playersBySession.set(player.sessionId, sessionPlayers);
   }
-  for (const game of games) {
-    if (!game.id || !game.sessionId) {
-      throw new AppError("The Games tab has a row with no id", 500);
+
+  for (const session of book.sessions) {
+    const count = playersBySession.get(session.id)?.length ?? 0;
+    if (count < 2 || count > 6) {
+      throw new AppError("Each session on the Players tab needs 2 to 6 players", 500);
     }
   }
 
-  return { sessions, players, games, scores };
+  const gamesById = new Map<string, GameRecord>();
+  const positionsBySession = new Map<string, Set<number>>();
+  for (const game of book.games) {
+    if (!game.id || !game.sessionId) {
+      throw new AppError("The Games tab has a row with no id", 500);
+    }
+    if (!sessionIds.has(game.sessionId)) {
+      throw new AppError("The Games tab has a row for an unknown session", 500);
+    }
+    if (gamesById.has(game.id)) {
+      throw new AppError("The Games tab has a duplicate id", 500);
+    }
+    const winner = playersById.get(game.winnerPlayerId);
+    if (!winner || winner.sessionId !== game.sessionId) {
+      throw new AppError("The Games tab has a winner who is not in that session", 500);
+    }
+    const positions = positionsBySession.get(game.sessionId) ?? new Set<number>();
+    if (positions.has(game.position)) {
+      throw new AppError("The Games tab has a duplicate position", 500);
+    }
+    positions.add(game.position);
+    positionsBySession.set(game.sessionId, positions);
+    gamesById.set(game.id, game);
+  }
+
+  const scoresByGame = new Map<string, Set<string>>();
+  for (const score of book.scores) {
+    if (!score.gameId || !score.playerId) {
+      throw new AppError("The Scores tab has a row with no id", 500);
+    }
+    const game = gamesById.get(score.gameId);
+    if (!game) {
+      throw new AppError("The Scores tab has a row for an unknown game", 500);
+    }
+    const player = playersById.get(score.playerId);
+    if (!player || player.sessionId !== game.sessionId) {
+      throw new AppError("The Scores tab has a player who is not in that session", 500);
+    }
+    const seen = scoresByGame.get(score.gameId) ?? new Set<string>();
+    if (seen.has(score.playerId)) {
+      throw new AppError("The Scores tab has a duplicate player score", 500);
+    }
+    seen.add(score.playerId);
+    scoresByGame.set(score.gameId, seen);
+  }
+
+  for (const game of book.games) {
+    const expected = playersBySession.get(game.sessionId) ?? [];
+    const seen = scoresByGame.get(game.id) ?? new Set<string>();
+    if (seen.size !== expected.length || expected.some((player) => !seen.has(player.id))) {
+      throw new AppError("The Scores tab is missing a player score", 500);
+    }
+  }
 }
 
 export function scoreBookTables(book: ScoreBook): SheetTables {

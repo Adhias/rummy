@@ -217,6 +217,10 @@ test("missing Sheets credentials fail before a session loads", async () => {
   delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
   try {
     await expect(listSessions()).rejects.toThrow(/GOOGLE_SHEETS_SPREADSHEET_ID/);
+    process.env.GOOGLE_SHEETS_SPREADSHEET_ID = "sheet-id";
+    await expect(listSessions()).rejects.toThrow(/GOOGLE_APPLICATION_CREDENTIALS/);
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = "/no/such/google-sa.json";
+    await expect(listSessions()).rejects.toThrow(/GOOGLE_APPLICATION_CREDENTIALS/);
   } finally {
     if (previousId === undefined) delete process.env.GOOGLE_SHEETS_SPREADSHEET_ID;
     else process.env.GOOGLE_SHEETS_SPREADSHEET_ID = previousId;
