@@ -9,7 +9,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = (await request.json()) as GameInput;
-    const session = addGame(id, body);
+    const session = await addGame(id, body);
     return Response.json(session, { status: 201 });
   } catch (error) {
     if (error instanceof AppError) {

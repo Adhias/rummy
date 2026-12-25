@@ -8,7 +8,7 @@ export async function PATCH(
   try {
     const { id, playerId } = await params;
     const body = (await request.json()) as { name?: unknown };
-    const session = renamePlayer(id, playerId, body.name);
+    const session = await renamePlayer(id, playerId, body.name);
     return Response.json(session);
   } catch (error) {
     if (error instanceof AppError) {

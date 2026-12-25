@@ -13,6 +13,27 @@ This tracks Points Rummy only. It does not deal cards, and it does not score Poo
 - The dollars owed on a game are the opponents' stored points added together, times the dollar value. An overridden winner score does not change that amount.
 - Number cards count as their face value. Jacks, queens, kings, and aces are 10. Jokers are 0. The card counter can drop that total into a loser's field.
 
+## Google Sheet setup
+
+Scores live in one Google spreadsheet. The server reads and writes it as a service account. Do this once:
+
+1. Use the existing Google spreadsheet. A blank file is enough. The app creates the `Sessions`, `Players`, `Games`, and `Scores` tabs.
+2. Enable the **Google Sheets API** on the existing Google Cloud project.
+3. Use the existing service account JSON key. Keep that file off the repo.
+4. Share the spreadsheet with the service account email as **Editor**. Uncheck notify.
+5. Copy the spreadsheet ID from the URL: `https://docs.google.com/spreadsheets/d/<ID>/edit`.
+
+Set these on the server, not in the browser:
+
+```bash
+GOOGLE_SHEETS_SPREADSHEET_ID=your-spreadsheet-id
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
+```
+
+On the NixOS service, `rummy-env` already sets `GOOGLE_SHEETS_SPREADSHEET_ID`, and `GOOGLE_APPLICATION_CREDENTIALS` already points at the systemd credential `google-sa`.
+
+If either value is missing, the app stops with a clear error instead of opening a score sheet.
+
 ## Setup
 
 Requires Node.js 22. Install the dependencies and start the dev server:
@@ -24,7 +45,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Sessions, players, and games are stored in SQLite at `data/rummy.sqlite`. Refreshing or coming back later keeps the sheet. Past sessions stay in the list.
+Refreshing or coming back later keeps the sheet. Past sessions stay in the list.
 
 ```bash
 npm test
@@ -32,4 +53,4 @@ npm run lint
 npm run build
 ```
 
-`npm run build` produces the production server. It listens on `PORT` (default 3000), and `RUMMY_DB_PATH` chooses the SQLite file.
+`npm run build` produces the production server. It listens on `PORT` (default 3000).
